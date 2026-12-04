@@ -46,6 +46,26 @@ function createStudio(host, command) {
     return t;
   }
 
+  function paintedFont(w, h, draw) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    draw(ctx, w, h);
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        ctx.clearRect(0, 0, w, h);
+        draw(ctx, w, h);
+        t.needsUpdate = true;
+        needsRender = true;
+      });
+    }
+    return t;
+  }
+
   const tapeGrooveTex = painted(256, 256, (c) => {
     c.fillStyle = "#18120c";
     c.fillRect(0, 0, 256, 256);
@@ -311,11 +331,11 @@ function createStudio(host, command) {
   panel(tv, 5.18, 3.68, 2.02, 0.18, silverSide, 0, 2.34, -1.04);
   // 3. Sculpted light-silver front bezel face (exact reference silhouette!)
   panel(tv, 5.22, 3.72, 0.24, 0.16, silverFront, 0, 2.34, 0.92);
-  // Crisp outer recessed silver rim groove
-  mesh(tv, new T.BoxGeometry(5.06, 0.024, 0.04), darkMetal, 0, 4.12, 1.17);
-  mesh(tv, new T.BoxGeometry(5.06, 0.024, 0.04), darkMetal, 0, 0.56, 1.17);
-  mesh(tv, new T.BoxGeometry(0.024, 3.58, 0.04), darkMetal, -2.52, 2.34, 1.17);
-  mesh(tv, new T.BoxGeometry(0.024, 3.58, 0.04), darkMetal, 2.52, 2.34, 1.17);
+  // Crisp outer recessed silver rim groove (sits cleanly on silverFront face z=1.186)
+  mesh(tv, new T.BoxGeometry(5.06, 0.022, 0.016), darkMetal, 0, 4.12, 1.19);
+  mesh(tv, new T.BoxGeometry(5.06, 0.022, 0.016), darkMetal, 0, 0.56, 1.19);
+  mesh(tv, new T.BoxGeometry(0.022, 3.58, 0.016), darkMetal, -2.52, 2.34, 1.19);
+  mesh(tv, new T.BoxGeometry(0.022, 3.58, 0.016), darkMetal, 2.52, 2.34, 1.19);
   // Small silver feet under TV
   for (const fx of [-2.15, 2.15]) {
     mesh(tv, new T.BoxGeometry(0.32, 0.07, 0.32), silverSide, fx, 0.49, 0.85);
@@ -327,55 +347,192 @@ function createStudio(host, command) {
   panel(tv, 3.36, 3.16, 0.08, 0.28, bezelInner, tubeX, tubeY, 1.11);
   panel(tv, 3.22, 3.02, 0.06, 0.24, black, tubeX, tubeY, 1.15);
 
-  // 5. ICONIC RIGHT-HAND CONTROL PANEL (100% matching the reference photo!)
-  // Vertical divider groove separating screen and right panel
-  mesh(tv, new T.BoxGeometry(0.024, 3.44, 0.03), darkMetal, 0.95, 2.34, 1.17);
+  // 5. PRECISION-ALIGNED RIGHT-HAND CONTROL PANEL (front surface z = 1.186)
+  // Crisp vertical divider grooves separating screen | trim strip | main control column
+  mesh(tv, new T.BoxGeometry(0.02, 3.48, 0.016), darkMetal, 0.92, 2.34, 1.19);
+  mesh(tv, new T.BoxGeometry(0.02, 3.48, 0.016), darkMetal, 1.38, 2.34, 1.19);
 
-  // 5A. Narrow vertical column of 4 small chrome/silver rotary trim knobs (just right of screen)
-  const trimX = 1.16;
+  // 5A. Left Trim-Knob Column (x = 1.15, crisp painted faceplate + 4 detailed knobs)
+  const trimX = 1.15;
   const trimLabels = ["ЯРК", "КОНТ", "ЦВЕТ", "ЗВУК"];
-  for (let i = 0; i < 4; i++) {
-    const ty = 3.74 - i * 0.34;
-    const base = mesh(tv, new T.CylinderGeometry(0.082, 0.09, 0.06, 14), darkMetal, trimX, ty, 1.19);
-    base.rotation.x = Math.PI / 2;
-    const cap = mesh(tv, new T.CylinderGeometry(0.064, 0.068, 0.095, 14), silverTrim, trimX, ty, 1.215);
+  const trimYs = [3.84, 3.46, 3.08, 2.70];
+  const trimStripTex = paintedFont(256, 1024, (c, w, h) => {
+    c.fillStyle = "#9da09d";
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#3a3d3b";
+    c.lineWidth = 6;
+    c.strokeRect(4, 4, w - 8, h - 8);
+    // Subtle brushed horizontal grain
+    c.fillStyle = "rgba(255,255,255,0.06)";
+    for (let y = 0; y < h; y += 6) c.fillRect(0, y, w, 2);
+    // High-contrast crisp labels directly beneath each knob position
+    c.fillStyle = "#181a19";
+    c.font = "700 44px 'VCR OSD Mono RUS', monospace";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    const normYs = [0.21, 0.445, 0.68, 0.915];
+    trimLabels.forEach((lbl, idx) => {
+      c.fillText(lbl, w / 2, h * normYs[idx]);
+    });
+  });
+  mesh(
+    tv,
+    new T.PlaneGeometry(0.36, 1.62),
+    new T.MeshStandardMaterial({ map: trimStripTex, roughness: 0.45, metalness: 0.35 }),
+    trimX,
+    3.24,
+    1.192
+  );
+  const trimAngles = [-0.5, 0.35, -0.15, 0.75];
+  trimYs.forEach((ty, i) => {
+    const well = mesh(tv, new T.CylinderGeometry(0.088, 0.094, 0.03, 18), darkMetal, trimX, ty, 1.202);
+    well.rotation.x = Math.PI / 2;
+    const body = mesh(tv, new T.CylinderGeometry(0.068, 0.074, 0.08, 18), mat(0x282b2a, 0.45, 0.45), trimX, ty, 1.235);
+    body.rotation.x = Math.PI / 2;
+    const cap = mesh(tv, new T.CylinderGeometry(0.055, 0.058, 0.025, 18), silverTrim, trimX, ty, 1.275);
     cap.rotation.x = Math.PI / 2;
-    print(tv, trimLabels[i], 0.22, 0.038, trimX, ty - 0.13, 1.185, "#3a3d3b");
+    const tickPivot = group(tv);
+    tickPivot.position.set(trimX, ty, 1.292);
+    tickPivot.rotation.z = trimAngles[i];
+    mesh(tickPivot, new T.BoxGeometry(0.014, 0.044, 0.008), mat(0x161818, 0.4, 0.2), 0, 0.018, 0);
+  });
+
+  // 5B. Main Right Column (uniform width colW = 1.04, center rightColX = 1.94 -> x: 1.42 .. 2.46)
+  const rightColX = 1.94;
+  const colW = 1.04;
+
+  // Top Block: Gloss-black VHF/UHF Tuner Plate with precision printed dial scales & bold labels
+  const tunerY = 3.32;
+  const tunerH = 1.44;
+  mesh(tv, new T.BoxGeometry(colW + 0.04, tunerH + 0.04, 0.018), silverTrim, rightColX, tunerY, 1.19);
+  const tunerTex = paintedFont(512, 710, (c, w, h) => {
+    const bg = c.createLinearGradient(0, 0, w, h);
+    bg.addColorStop(0, "#191c1b");
+    bg.addColorStop(0.5, "#0f1111");
+    bg.addColorStop(1, "#181a19");
+    c.fillStyle = bg;
+    c.fillRect(0, 0, w, h);
+    // Crisp brushed silver inner hairline border
+    c.strokeStyle = "rgba(218, 222, 216, 0.55)";
+    c.lineWidth = 4;
+    c.strokeRect(12, 12, w - 24, h - 24);
+
+    // Helper: draw precision radial channel scale around a dial center
+    function drawDialScale(cx, cy, rTickIn, rTickOut, rNum, labels) {
+      c.save();
+      c.translate(cx, cy);
+      // Subtle recessed circular well ring
+      c.strokeStyle = "rgba(255,255,255,0.14)";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(0, 0, rTickIn - 6, 0, Math.PI * 2);
+      c.stroke();
+
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+        const major = i % 2 === 0;
+        c.strokeStyle = major ? "#eae4d2" : "rgba(234,228,210,0.45)";
+        c.lineWidth = major ? 4 : 2;
+        c.beginPath();
+        c.moveTo(Math.cos(a) * rTickIn, Math.sin(a) * rTickIn);
+        c.lineTo(Math.cos(a) * (major ? rTickOut : rTickOut - 5), Math.sin(a) * (major ? rTickOut : rTickOut - 5));
+        c.stroke();
+      }
+      c.fillStyle = "#ece6d4";
+      c.font = "700 26px 'VCR OSD Mono RUS', monospace";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      labels.forEach((lbl, idx) => {
+        const a = (idx / labels.length) * Math.PI * 2 - Math.PI / 2;
+        c.fillText(lbl, Math.cos(a) * rNum, Math.sin(a) * rNum);
+      });
+      c.restore();
+    }
+
+    // Upper VHF dial center maps to y = 3.64 (normY = (3.32 + 0.72 - 3.64) / 1.44 = 0.278)
+    drawDialScale(w / 2, h * 0.278, 128, 146, 174, ["12", "2", "4", "6", "8", "10"]);
+    // Lower UHF dial center maps to y = 2.98 (normY = (3.32 + 0.72 - 2.98) / 1.44 = 0.736)
+    drawDialScale(w / 2, h * 0.736, 114, 130, 158, ["21", "30", "40", "50", "60", "69"]);
+
+    // Bold, crisp VHF & UHF corner badges
+    c.fillStyle = "#c8382c";
+    c.fillRect(26, 26, 98, 40);
+    c.fillStyle = "#ffffff";
+    c.font = "700 28px 'VCR OSD Mono RUS', monospace";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("VHF", 75, 47);
+
+    c.fillStyle = "#2b302e";
+    c.fillRect(26, h - 66, 98, 40);
+    c.strokeStyle = "rgba(235,230,218,0.5)";
+    c.lineWidth = 2;
+    c.strokeRect(26, h - 66, 98, 40);
+    c.fillStyle = "#f2ecdc";
+    c.fillText("UHF", 75, h - 45);
+  });
+  mesh(
+    tv,
+    new T.PlaneGeometry(colW, tunerH),
+    new T.MeshStandardMaterial({ map: tunerTex, roughness: 0.34, metalness: 0.22 }),
+    rightColX,
+    tunerY,
+    1.202
+  );
+
+  // Sculpted 3D VHF & UHF Rotary Dials (sleek metallic grip ridge + crisp red index dot)
+  function buildRotaryDial(cy, radius, angle) {
+    const dialG = group(tv);
+    dialG.position.set(rightColX, cy, 1.206);
+    mesh(dialG, new T.TorusGeometry(radius, 0.017, 10, 28), silverTrim, 0, 0, 0.008);
+    const drum = mesh(dialG, new T.CylinderGeometry(radius * 0.88, radius * 0.94, 0.085, 28), darkMetal, 0, 0, 0.042);
+    drum.rotation.x = Math.PI / 2;
+    const dish = mesh(dialG, new T.CylinderGeometry(radius * 0.64, radius * 0.68, 0.032, 24), silverTrim, 0, 0, 0.09);
+    dish.rotation.x = Math.PI / 2;
+    const grip = group(dialG);
+    grip.position.set(0, 0, 0.114);
+    grip.rotation.z = angle;
+    mesh(grip, new T.BoxGeometry(0.044, radius * 1.18, 0.042), mat(0x2c302f, 0.36, 0.42), 0, 0, 0);
+    mesh(grip, new T.BoxGeometry(0.022, radius * 1.12, 0.012), silverTrim, 0, 0, 0.022);
+    mesh(grip, new T.BoxGeometry(0.026, 0.055, 0.016), mat(0xd8382c, 0.3, 0.2), 0, radius * 0.42, 0.024);
+  }
+  buildRotaryDial(3.64, 0.235, -0.52);
+  buildRotaryDial(2.98, 0.21, 0.68);
+
+  // 5C. Middle-Right Brand & Interactive Control Strip (exact width colW = 1.04 -> x: 1.42 .. 2.46)
+  const ctrlY = 2.18;
+  const ctrlH = 0.72;
+  mesh(tv, new T.BoxGeometry(colW + 0.04, ctrlH + 0.04, 0.018), silverTrim, rightColX, ctrlY, 1.19);
+  mesh(tv, new T.BoxGeometry(colW, ctrlH, 0.024), mat(0x1b1e1e, 0.42, 0.22), rightColX, ctrlY, 1.2);
+
+  // Helper: crisp high-res button/badge face plate (fills button cleanly with large bold text)
+  function makeFaceLabel(parent, w, h, x, y, z, drawFn) {
+    const tex = paintedFont(256, Math.round(256 * (h / w)), drawFn);
+    return mesh(
+      parent,
+      new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({ map: tex, transparent: true }),
+      x,
+      y,
+      z
+    );
   }
 
-  // Vertical divider between small trim knobs and main right dial/speaker column
-  mesh(tv, new T.BoxGeometry(0.02, 3.44, 0.03), darkMetal, 1.37, 2.34, 1.17);
-
-  // 5B. Top-right glossy black recessed VHF/UHF Tuner Dial Plate with 2 BIG iconic dials!
-  const rightColX = 1.92;
-  panel(tv, 0.98, 1.46, 0.04, 0.04, panelRecess, rightColX, 3.32, 1.15);
-  mesh(tv, new T.BoxGeometry(1.02, 1.5, 0.018), silverTrim, rightColX, 3.32, 1.148);
-
-  // Upper BIG VHF Dial (with chrome ring & diagonal pointer bar)
-  const vhfY = 3.64;
-  mesh(tv, new T.TorusGeometry(0.27, 0.022, 8, 22), silverTrim, rightColX, vhfY, 1.2);
-  const vhfBody = mesh(tv, new T.CylinderGeometry(0.24, 0.255, 0.12, 22), darkMetal, rightColX, vhfY, 1.21);
-  vhfBody.rotation.x = Math.PI / 2;
-  const vhfCap = mesh(tv, new T.CylinderGeometry(0.16, 0.17, 0.14, 20), silverTrim, rightColX, vhfY, 1.22);
-  vhfCap.rotation.x = Math.PI / 2;
-  const vhfBar = mesh(tv, new T.BoxGeometry(0.055, 0.34, 0.05), mat(0xc4382d, 0.35, 0.2), rightColX, vhfY, 1.28);
-  vhfBar.rotation.z = -0.55;
-  print(tv, "VHF", 0.22, 0.045, rightColX + 0.34, 3.96, 1.205, "#e0d8c6");
-
-  // Lower BIG UHF Dial
-  const uhfY = 2.98;
-  mesh(tv, new T.TorusGeometry(0.24, 0.02, 8, 22), silverTrim, rightColX, uhfY, 1.2);
-  const uhfBody = mesh(tv, new T.CylinderGeometry(0.21, 0.225, 0.11, 22), darkMetal, rightColX, uhfY, 1.21);
-  uhfBody.rotation.x = Math.PI / 2;
-  const uhfCap = mesh(tv, new T.CylinderGeometry(0.14, 0.15, 0.13, 20), silverTrim, rightColX, uhfY, 1.22);
-  uhfCap.rotation.x = Math.PI / 2;
-  print(tv, "UHF", 0.22, 0.045, rightColX + 0.34, 2.68, 1.205, "#e0d8c6");
-
-  // 5C. Middle-right Brand & Interactive Control Strip (POWER + REW + FF right on the right panel!)
-  panel(tv, 1.0, 0.62, 0.04, 0.03, mat(0x202323, 0.44, 0.2), rightColX, 2.22, 1.155);
-  // Classic red Soviet brand plate
-  mesh(tv, new T.BoxGeometry(0.56, 0.13, 0.03), mat(0xb82d24, 0.35, 0.2), rightColX - 0.18, 2.42, 1.19);
-  print(tv, "ЮНОСТЬ 406", 0.52, 0.072, rightColX - 0.18, 2.42, 1.215, "#ffffff");
+  // Top Row (y = 2.38, inner X: 1.47 .. 2.41 — 100% inside plate with 0.05 margin!)
+  // Left: Classic crimson Soviet enamel badge "ЮНОСТЬ 406" (x: 1.47 .. 2.03 -> center 1.75, w 0.56)
+  mesh(tv, new T.BoxGeometry(0.56, 0.21, 0.026), mat(0xb82820, 0.32, 0.25), 1.75, 2.38, 1.22);
+  makeFaceLabel(tv, 0.54, 0.19, 1.75, 2.38, 1.236, (c, w, h) => {
+    c.fillStyle = "#b82820";
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "rgba(255,255,255,0.6)";
+    c.lineWidth = 4;
+    c.strokeRect(4, 4, w - 8, h - 8);
+    c.fillStyle = "#ffffff";
+    c.font = "700 36px 'VCR OSD Mono RUS', monospace";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("ЮНОСТЬ 406", w / 2, h / 2 + 2);
+  });
 
   // Interactive 3D Right-Panel Buttons Registry (POWER, << REW, >> FF)
   const tvChinButtons = [];
@@ -390,52 +547,82 @@ function createStudio(host, command) {
     });
   }
 
-  // Red POWER Button + Glowing LED
+  // Right of Top Row: Interactive Red POWER Button (x: 2.07 .. 2.41 -> center 2.24, w 0.34)
   const powerMat = new T.MeshStandardMaterial({
-    color: 0xd4362c,
-    emissive: 0x52100b,
-    emissiveIntensity: 0.7,
-    roughness: 0.32,
-    metalness: 0.14,
+    color: 0xd6342a,
+    emissive: 0x54100b,
+    emissiveIntensity: 0.72,
+    roughness: 0.3,
+    metalness: 0.15,
   });
-  const powerBtnBase = panel(tv, 0.3, 0.14, 0.065, 0.02, powerMat, rightColX + 0.29, 2.42, 1.18);
-  const powerBtnLabel = print(tv, "PWR", 0.24, 0.068, rightColX + 0.29, 2.42, 1.26, "#ffffff");
-  registerChinBtn([powerBtnBase, powerBtnLabel], "tv-power", powerMat);
+  const powerBtnBase = panel(tv, 0.34, 0.21, 0.056, 0.022, powerMat, 2.24, 2.38, 1.212);
+  const powerBtnFace = makeFaceLabel(tv, 0.30, 0.17, 2.24, 2.38, 1.281, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = "#ffffff";
+    c.font = "700 66px 'VCR OSD Mono RUS', monospace";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillText("PWR", w / 2, h / 2 + 3);
+  });
+  registerChinBtn([powerBtnBase, powerBtnFace], "tv-power", powerMat);
 
+  // Bottom Row (y = 2.01, inner X: 1.47 .. 2.41 — exact same right edge 2.41!)
+  // Left: Status LED inside chrome collar (x = 1.54)
+  mesh(tv, new T.TorusGeometry(0.048, 0.011, 8, 18), silverTrim, 1.54, 2.01, 1.224);
   const powerLed = mesh(
     tv,
-    new T.SphereGeometry(0.036, 10, 8),
+    new T.SphereGeometry(0.038, 12, 10),
     new T.MeshBasicMaterial({ color: 0xb52b21 }),
-    rightColX - 0.36,
-    2.1,
-    1.21
+    1.54,
+    2.01,
+    1.226
   );
 
-  // Raised Interactive << REW and >> FF Buttons right on the right panel!
+  // Two symmetrical tactile brushed-graphite buttons strictly inside the plate:
+  // REW (x: 1.65 .. 2.01 -> center 1.83, w 0.36) & FF (x: 2.05 .. 2.41 -> center 2.23, w 0.36)
   const rewMat = new T.MeshStandardMaterial({
-    color: 0x4b504e,
-    emissive: 0x2a1f12,
-    emissiveIntensity: 0.4,
-    roughness: 0.35,
-    metalness: 0.3,
+    color: 0x454a48,
+    emissive: 0x261d12,
+    emissiveIntensity: 0.38,
+    roughness: 0.34,
+    metalness: 0.32,
   });
   const ffMat = rewMat.clone();
 
-  const rewBtn = panel(tv, 0.36, 0.24, 0.068, 0.022, rewMat, rightColX - 0.04, 2.1, 1.18);
-  const rewLbl1 = print(tv, "◀◀", 0.22, 0.075, rightColX - 0.04, 2.14, 1.262, "#ffe19e");
-  const rewLbl2 = print(tv, "REW", 0.24, 0.056, rightColX - 0.04, 2.05, 1.262, "#ece6d6");
-  registerChinBtn([rewBtn, rewLbl1, rewLbl2], "tv-prev", rewMat);
+  const rewBtn = panel(tv, 0.36, 0.28, 0.058, 0.024, rewMat, 1.83, 2.01, 1.212);
+  const rewFace = makeFaceLabel(tv, 0.32, 0.24, 1.83, 2.01, 1.283, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = "#ffe099";
+    c.font = "700 58px 'VCR OSD Mono RUS', monospace";
+    c.fillText("◀◀", w / 2, h * 0.36);
+    c.fillStyle = "#f2ecdc";
+    c.font = "700 46px 'VCR OSD Mono RUS', monospace";
+    c.fillText("REW", w / 2, h * 0.74);
+  });
+  registerChinBtn([rewBtn, rewFace], "tv-prev", rewMat);
 
-  const ffBtn = panel(tv, 0.36, 0.24, 0.068, 0.022, ffMat, rightColX + 0.34, 2.1, 1.18);
-  const ffLbl1 = print(tv, "▶▶", 0.22, 0.075, rightColX + 0.34, 2.14, 1.262, "#ffe19e");
-  const ffLbl2 = print(tv, "FF", 0.18, 0.056, rightColX + 0.34, 2.05, 1.262, "#ece6d6");
-  registerChinBtn([ffBtn, ffLbl1, ffLbl2], "tv-next", ffMat);
+  const ffBtn = panel(tv, 0.36, 0.28, 0.058, 0.024, ffMat, 2.23, 2.01, 1.212);
+  const ffFace = makeFaceLabel(tv, 0.32, 0.24, 2.23, 2.01, 1.283, (c, w, h) => {
+    c.clearRect(0, 0, w, h);
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = "#ffe099";
+    c.font = "700 58px 'VCR OSD Mono RUS', monospace";
+    c.fillText("▶▶", w / 2, h * 0.36);
+    c.fillStyle = "#f2ecdc";
+    c.font = "700 46px 'VCR OSD Mono RUS', monospace";
+    c.fillText("FF", w / 2, h * 0.74);
+  });
+  registerChinBtn([ffBtn, ffFace], "tv-next", ffMat);
 
-  // 5D. Bottom-right Large Perforated Speaker Grille with Visible Circular Cone Silhouette!
+  // 5D. Bottom-Right Perforated Speaker Grille (exact uniform width colW = 1.04)
+  const speakerY = 1.18;
+  const speakerH = 1.12;
   const speakerTex = painted(256, 256, (c, w, h) => {
     c.fillStyle = "#161818";
     c.fillRect(0, 0, w, h);
-    // Subtle dark circular speaker cone behind the grille (just like reference photo!)
     const cone = c.createRadialGradient(128, 128, 18, 128, 128, 102);
     cone.addColorStop(0, "#242726");
     cone.addColorStop(0.55, "#111313");
@@ -445,8 +632,7 @@ function createStudio(host, command) {
     c.beginPath();
     c.arc(128, 128, 102, 0, Math.PI * 2);
     c.fill();
-    // Fine metal mesh grid dots
-    c.fillStyle = "rgba(180, 184, 178, 0.18)";
+    c.fillStyle = "rgba(185, 190, 184, 0.22)";
     for (let y = 4; y < h; y += 6) {
       for (let x = 4; x < w; x += 6) {
         c.fillRect(x, y, 2, 2);
@@ -454,8 +640,9 @@ function createStudio(host, command) {
     }
   });
   const speakerMat = new T.MeshStandardMaterial({ map: speakerTex, roughness: 0.65, metalness: 0.35 });
-  panel(tv, 1.02, 1.16, 0.035, 0.03, black, rightColX, 1.24, 1.15);
-  mesh(tv, new T.PlaneGeometry(0.96, 1.1), speakerMat, rightColX, 1.24, 1.195);
+  mesh(tv, new T.BoxGeometry(colW + 0.04, speakerH + 0.04, 0.018), silverTrim, rightColX, speakerY, 1.19);
+  mesh(tv, new T.BoxGeometry(colW, speakerH, 0.02), black, rightColX, speakerY, 1.198);
+  mesh(tv, new T.PlaneGeometry(colW - 0.04, speakerH - 0.04), speakerMat, rightColX, speakerY, 1.21);
 
   makeShadow(scene, -0.55, -0.35, 6.8, 4.7);
 
