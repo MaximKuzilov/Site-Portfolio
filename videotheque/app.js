@@ -5,6 +5,7 @@ const CHANNELS = [
   { key: "info", code: "01", ru: "Обо мне", en: "About" },
   { key: "work", code: "02", ru: "Портфолио", en: "Portfolio" },
   { key: "contact", code: "03", ru: "Связь", en: "Contact" },
+  { key: "us", code: "04", ru: "О нас", en: "About Us", hidden: true },
 ];
 
 // Curated 15 best projects — ALL unified into Portfolio (3 clean tables of 5 cassettes)
@@ -178,6 +179,15 @@ function previewChannel(key) {
     );
     return;
   }
+  if (key === "us") {
+    studio?.preview(
+      tr(ch.ru, ch.en).toUpperCase(),
+      tr("ТРЕБУЕТСЯ КОД ДОСТУПА", "ACCESS CODE REQUIRED"),
+      null,
+      { layout: "us", heroName: tr("СЕКРЕТНАЯ КАССЕТА", "PRIVATE TAPE") }
+    );
+    return;
+  }
   studio?.preview(
     tr(ch.ru, ch.en).toUpperCase(),
     tr("15 VHS КАССЕТ // КЕЙСЫ И ПРОЕКТЫ", "15 VHS TAPES // SELECTED WORKS"),
@@ -191,7 +201,7 @@ function openChannel(key) {
   if (busy) return;
   vhsBurst(150);
 
-  if (key === "info" || key === "contact") {
+  if (key === "info" || key === "contact" || key === "us") {
     busy = true;
     previewChannel(key);
     $("crtViewport").hidden = true;
@@ -412,7 +422,108 @@ function renderContactInCrt() {
   slide.append(grid);
   stage.replaceChildren(slide);
 
-  studio?.screen({ title: tr("Связь", "Contact"), kicker: "PLAY > CH-04" });
+  studio?.screen({ title: tr("Связь", "Contact"), kicker: "PLAY > CH-03" });
+}
+
+function fnv1aHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+const US_CODE_HASHES = new Set([0x55f127bd, 0xd3effa77]);
+
+function renderUsInCrt() {
+  const stage = $("crtStage");
+  const slide = el("div", null, "crt-dossier crt-page-slide");
+
+  $("crtChannel").textContent = tr("PLAY > CH-04 // О НАС", "PLAY > CH-04 // ABOUT US");
+  $("crtCounter").textContent = "01 / 01";
+  $("crtMeta").textContent = tr("ЗАКРЫТАЯ КАССЕТА // LOCKED", "PRIVATE TAPE // LOCKED");
+  $("crtHint").textContent = tr("[ENTER] ВВОД // [PWR] ВЫХОД", "[ENTER] SUBMIT // [PWR] EXIT");
+
+  const banner = el("div", null, "broadcast-banner");
+  banner.append(
+    el("span", tr("СЕКРЕТНАЯ КАССЕТА", "PRIVATE TAPE")),
+    el("span", "LOCKED", "tag")
+  );
+  const smpte = el("div", null, "smpte-bar");
+  for (let i = 0; i < 7; i++) smpte.append(el("i"));
+  slide.append(banner, smpte);
+
+  const gate = el("div", null, "us-gate");
+  gate.append(
+    el(
+      "p",
+      tr(
+        "Введите пароль, чтобы запустить кассету.",
+        "Enter the access code to play this tape."
+      ),
+      "crt-bio-box"
+    )
+  );
+
+  const form = el("form", null, "us-form");
+  const input = el("input", null, "us-input");
+  input.type = "text";
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.maxLength = 16;
+  input.placeholder = tr("ДД.ММ.ГГГГ", "DD.MM.YYYY");
+  input.setAttribute("aria-label", tr("Код доступа", "Access code"));
+
+  const btn = el("button", tr("▶ ОТКРЫТЬ", "▶ UNLOCK"), "us-submit");
+  btn.type = "submit";
+  form.append(input, btn);
+
+  const status = el(
+    "p",
+    tr("ПОДСКАЗКА: ДАТА, С КОТОРОЙ ВСЁ НАЧАЛОСЬ", "HINT: THE DATE IT ALL STARTED"),
+    "us-status"
+  );
+
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const digits = input.value.replace(/\D/g, "");
+    if (US_CODE_HASHES.has(fnv1aHash(digits))) {
+      vhsBurst(220);
+      status.className = "us-status ok";
+      status.textContent = tr(
+        "ДОСТУП РАЗРЕШЁН // ЗАПУСК КАССЕТЫ...",
+        "ACCESS GRANTED // LOADING TAPE..."
+      );
+      input.disabled = true;
+      btn.disabled = true;
+      try {
+        sessionStorage.setItem("mk-us-unlocked", "1");
+      } catch {}
+      setTimeout(() => {
+        location.href = "us/index.html";
+      }, 520);
+    } else {
+      vhsBurst(150);
+      status.className = "us-status err";
+      status.textContent = tr(
+        "ДОСТУП ЗАПРЕЩЁН // НЕВЕРНЫЙ КОД",
+        "ACCESS DENIED // INVALID CODE"
+      );
+      form.classList.remove("shake");
+      void form.offsetWidth;
+      form.classList.add("shake");
+      input.select();
+    }
+  };
+
+  gate.append(form, status);
+  slide.append(gate);
+  stage.replaceChildren(slide);
+  setTimeout(() => input.focus(), 80);
+
+  studio?.screen({ title: tr("О нас", "About Us"), kicker: "PLAY > CH-04" });
 }
 
 // === CASE PLAYBACK INSIDE ZOOMED CRT TV ===
@@ -615,6 +726,7 @@ function renderNav() {
   const nav = $("channels");
   nav.replaceChildren();
   for (const ch of CHANNELS) {
+    if (ch.hidden) continue;
     const a = el("a");
     a.href = "#" + ch.key;
     if (section === ch.key && !currentCase) a.className = "active";
@@ -660,9 +772,9 @@ function route(fromTransition = false) {
     lastShelf = "work";
     caseFrameIndex = 0;
   } else {
-    const map = { about: "info", works: "work", lab: "work", connect: "contact" };
+    const map = { about: "info", works: "work", lab: "work", connect: "contact", "about-us": "us", love: "us" };
     const normalized = map[raw] || raw;
-    section = ["home", "info", "work", "contact"].includes(normalized)
+    section = ["home", "info", "work", "contact", "us"].includes(normalized)
       ? normalized
       : "home";
     if (section === "work") lastShelf = "work";
@@ -681,7 +793,7 @@ function route(fromTransition = false) {
   $("closeTape").setAttribute("aria-label", tr("Закрыть", "Close"));
 
   const isTable = !currentCase && section === "work";
-  const isWatch = Boolean(currentCase) || section === "info" || section === "contact";
+  const isWatch = Boolean(currentCase) || section === "info" || section === "contact" || section === "us";
 
   document.body.classList.toggle("table-mode", isTable);
   document.body.classList.toggle("webgl-watch", isWatch);
@@ -696,6 +808,7 @@ function route(fromTransition = false) {
     triggerStaticClear();
     if (currentCase) renderCaseInCrt();
     else if (section === "info") renderAboutInCrt();
+    else if (section === "us") renderUsInCrt();
     else renderContactInCrt();
   } else if (isTable) {
     studio?.preview(null);
@@ -719,6 +832,11 @@ $("language").onclick = () => {
 
 document.addEventListener("keydown", (e) => {
   if (dialog.open) return;
+  const tag = e.target && e.target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA") {
+    if (e.key === "Escape") tvPowerAction();
+    return;
+  }
   if ($("crtViewport").hidden === false) {
     if (e.key === "Escape") tvPowerAction();
     if (e.key === "ArrowLeft") tvPrevAction();

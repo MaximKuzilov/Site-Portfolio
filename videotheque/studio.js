@@ -261,11 +261,211 @@ function createStudio(host, command) {
   shade.rotation.z = 0.45;
   mesh(lampGroup, new T.SphereGeometry(0.16, 10, 8), new T.MeshBasicMaterial({ color: 0xffe4aa }), 0.92, 2.94, 0.25);
 
-  // 4. Stacked vintage VHS cassette cases on left-back corner of desk
-  const deskStackColors = [0x823026, 0x2c4b42, 0xa87c38];
-  deskStackColors.forEach((col, i) => {
-    const b = mesh(scene, new T.BoxGeometry(1.98, 0.28, 1.15), mat(col, 0.65, 0.05), -4.85, 0.14 + i * 0.285, -0.75);
-    b.rotation.y = 0.25 + i * 0.08;
+  // 4. Stacked detailed hardcover books on left-back corner of desk (middle book = hidden CH-04 Easter egg!)
+  let secretBookGroup = null;
+  let secretBookBasePos = null;
+  const secretBookTargets = [];
+  let hoveredSecretBook = false;
+  let secretBookPull = 0;
+
+  function makeBookCoverTex(baseHex, accentHex, titleText, subtitleText, isSecret) {
+    return painted(512, 320, (c, w, h) => {
+      c.fillStyle = baseHex;
+      c.fillRect(0, 0, w, h);
+
+      // Linen / leather cloth grain
+      for (let i = 0; i < 4200; i++) {
+        const x = Math.random() * w;
+        const y = Math.random() * h;
+        c.fillStyle = i % 2 ? "rgba(255,245,225,0.045)" : "rgba(0,0,0,0.085)";
+        c.fillRect(x, y, 2, 1);
+      }
+      for (let y = 0; y < h; y += 4) {
+        c.fillStyle = "rgba(0,0,0,0.04)";
+        c.fillRect(0, y, w, 1);
+      }
+
+      // Subtle worn edge vignette
+      const vig = c.createRadialGradient(w * 0.5, h * 0.5, w * 0.18, w * 0.5, h * 0.5, w * 0.65);
+      vig.addColorStop(0, "rgba(255,255,255,0.04)");
+      vig.addColorStop(1, "rgba(0,0,0,0.34)");
+      c.fillStyle = vig;
+      c.fillRect(0, 0, w, h);
+
+      // Embossed gold border frame on cover
+      c.strokeStyle = accentHex;
+      c.lineWidth = 4;
+      c.strokeRect(22, 22, w - 44, h - 44);
+      c.lineWidth = 1.5;
+      c.strokeRect(32, 32, w - 64, h - 64);
+
+      // Corner flourishes
+      const corners = [[32, 32], [w - 32, 32], [32, h - 32], [w - 32, h - 32]];
+      c.fillStyle = accentHex;
+      corners.forEach(([cx, cy]) => {
+        c.beginPath();
+        c.arc(cx, cy, 4.5, 0, Math.PI * 2);
+        c.fill();
+      });
+
+      // Cover typography
+      c.fillStyle = accentHex;
+      c.textAlign = "center";
+      c.font = "700 28px Georgia, serif";
+      c.fillText(titleText, w / 2, h * 0.48);
+      c.font = "400 16px Georgia, serif";
+      c.globalAlpha = 0.85;
+      c.fillText(subtitleText, w / 2, h * 0.62);
+      if (isSecret) {
+        c.font = "700 24px Georgia, serif";
+        c.fillText("♥", w / 2, h * 0.78);
+      }
+      c.globalAlpha = 1;
+    });
+  }
+
+  function makeBookSpineTex(baseHex, accentHex, spineTitle, isSecret) {
+    return painted(512, 128, (c, w, h) => {
+      c.fillStyle = baseHex;
+      c.fillRect(0, 0, w, h);
+
+      // Leather texture + subtle top/bottom shading for rounded spine illusion
+      const grad = c.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, "rgba(0,0,0,0.34)");
+      grad.addColorStop(0.22, "rgba(255,245,220,0.09)");
+      grad.addColorStop(0.55, "rgba(255,255,255,0.03)");
+      grad.addColorStop(1, "rgba(0,0,0,0.42)");
+      c.fillStyle = grad;
+      c.fillRect(0, 0, w, h);
+
+      for (let i = 0; i < 1800; i++) {
+        c.fillStyle = i % 2 ? "rgba(255,245,225,0.05)" : "rgba(0,0,0,0.09)";
+        c.fillRect(Math.random() * w, Math.random() * h, 2, 1);
+      }
+
+      // Raised gold-foil decorative spine bands
+      [34, 48, 76, w - 76, w - 48, w - 34].forEach((bx, idx) => {
+        c.fillStyle = idx % 2 === 0 ? accentHex : "rgba(0,0,0,0.35)";
+        c.fillRect(bx, 10, idx % 2 === 0 ? 4 : 2, h - 20);
+      });
+
+      // Spine embossed title
+      c.fillStyle = accentHex;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.font = "700 26px Georgia, serif";
+      c.fillText(spineTitle, w / 2, h / 2 + 2);
+
+      if (isSecret) {
+        c.font = "700 22px Georgia, serif";
+        c.fillText("♥", 104, h / 2 + 2);
+        c.fillText("♥", w - 104, h / 2 + 2);
+      }
+    });
+  }
+
+  const pageBlockTex = painted(256, 128, (c, w, h) => {
+    c.fillStyle = "#e8dcc2";
+    c.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 2) {
+      const shade = 212 + Math.floor((Math.sin(y * 1.7) * 0.5 + 0.5) * 26);
+      c.fillStyle = `rgb(${shade}, ${shade - 12}, ${shade - 34})`;
+      c.fillRect(0, y, w, 1);
+    }
+    // Slight aged yellowing along edges
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(90,62,28,0.28)");
+    g.addColorStop(0.15, "rgba(0,0,0,0)");
+    g.addColorStop(0.85, "rgba(0,0,0,0)");
+    g.addColorStop(1, "rgba(90,62,28,0.32)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+  });
+
+  const bookDefs = [
+    {
+      w: 2.04, h: 0.31, d: 1.24,
+      base: "#7a261e", accent: "#e2be76",
+      coverTitle: "АТЛАС СЕВЕРА", coverSub: "ИЗДАНИЕ 1986",
+      spineTitle: "АТЛАС СЕВЕРА",
+      rotY: 0.24, x: -4.85, z: -0.75, secret: false,
+    },
+    {
+      w: 1.96, h: 0.29, d: 1.18,
+      base: "#21463a", accent: "#f0cc7c",
+      coverTitle: "О НАС", coverSub: "XVII · VIII · MMXXIV",
+      spineTitle: "ТОМ IV  ·  О НАС",
+      rotY: 0.31, x: -4.83, z: -0.73, secret: true,
+    },
+    {
+      w: 1.88, h: 0.27, d: 1.12,
+      base: "#a67830", accent: "#f5e3b3",
+      coverTitle: "VHS ARCHIVE", coverSub: "CATALOGUE 1998",
+      spineTitle: "VHS ARCHIVE // 98",
+      rotY: 0.38, x: -4.86, z: -0.76, secret: false,
+    },
+  ];
+
+  let stackY = 0;
+  bookDefs.forEach((bk) => {
+    const grp = new T.Group();
+    const cy = stackY + bk.h / 2;
+    grp.position.set(bk.x, cy, bk.z);
+    grp.rotation.y = bk.rotY;
+
+    const coverTex = makeBookCoverTex(bk.base, bk.accent, bk.coverTitle, bk.coverSub, bk.secret);
+    const spineTex = makeBookSpineTex(bk.base, bk.accent, bk.spineTitle, bk.secret);
+    const boardMat = new T.MeshStandardMaterial({ map: coverTex, roughness: 0.72, metalness: 0.08 });
+    const spineMat = new T.MeshStandardMaterial({
+      map: spineTex,
+      roughness: 0.64,
+      metalness: 0.14,
+      emissive: bk.secret ? new T.Color(0x2a1c08) : new T.Color(0x000000),
+      emissiveIntensity: 0,
+    });
+    const edgeMat = new T.MeshStandardMaterial({ color: bk.base, roughness: 0.78, metalness: 0.05 });
+    const pagesMat = new T.MeshStandardMaterial({ map: pageBlockTex, roughness: 0.9, metalness: 0.0 });
+
+    const boardT = 0.032;
+    // Top & bottom hardcover boards
+    mesh(grp, new T.BoxGeometry(bk.w, boardT, bk.d), [edgeMat, edgeMat, boardMat, edgeMat, edgeMat, edgeMat], 0, bk.h / 2 - boardT / 2, 0);
+    mesh(grp, new T.BoxGeometry(bk.w, boardT, bk.d), [edgeMat, edgeMat, edgeMat, boardMat, edgeMat, edgeMat], 0, -bk.h / 2 + boardT / 2, 0);
+
+    // Front-facing rounded spine (+Z side facing camera)
+    const spineMesh = mesh(grp, new T.BoxGeometry(bk.w, bk.h, 0.045), [edgeMat, edgeMat, edgeMat, edgeMat, spineMat, edgeMat], 0, 0, bk.d / 2 - 0.02);
+    // Subtle raised gold spine ribs
+    [-bk.w * 0.38, bk.w * 0.38].forEach((rx) => {
+      mesh(grp, new T.BoxGeometry(0.028, bk.h - 0.03, 0.018), warmGold, rx, 0, bk.d / 2 + 0.004);
+    });
+
+    // Recessed cream paper page block inside the covers
+    mesh(grp, new T.BoxGeometry(bk.w - 0.07, bk.h - boardT * 2 + 0.004, bk.d - 0.07), pagesMat, 0, 0, -0.02);
+
+    // Subtle crimson silk bookmark ribbon peeking out of the secret book!
+    if (bk.secret) {
+      const ribbon = mesh(
+        grp,
+        new T.BoxGeometry(0.11, 0.014, 0.34),
+        new T.MeshStandardMaterial({ color: 0xb82428, roughness: 0.55, metalness: 0.05 }),
+        bk.w * 0.24,
+        -0.02,
+        bk.d / 2 + 0.08
+      );
+      ribbon.rotation.x = 0.22;
+      ribbon.rotation.y = 0.12;
+
+      secretBookGroup = grp;
+      secretBookBasePos = grp.position.clone();
+      grp.userData.spineMat = spineMat;
+      grp.children.forEach((child) => {
+        child.userData.secretBook = true;
+        child.userData.action = "us";
+        secretBookTargets.push(child);
+      });
+    }
+
+    scene.add(grp);
+    stackY += bk.h + 0.004;
   });
 
   const shadowTex = painted(128, 128, (c) => {
@@ -823,6 +1023,42 @@ function createStudio(host, command) {
           sCtx.font = "400 18px 'VCR OSD Mono RUS', monospace";
           sCtx.fillText(val, cx + 16, cy + 58, 256);
         });
+      } else if (lay === "us") {
+        sCtx.fillStyle = "rgba(239, 212, 160, 0.92)";
+        sCtx.font = "400 16px 'VCR OSD Mono RUS', monospace";
+        sCtx.textAlign = "left";
+        sCtx.fillText("PLAY > CH-04 // " + screenState.title, 28, 36);
+        sCtx.textAlign = "right";
+        sCtx.fillText("LOCKED", w - 28, 36);
+
+        sCtx.fillStyle = "#efe3c8";
+        sCtx.fillRect(28, 52, w - 56, 36);
+        sCtx.fillStyle = "#0b1411";
+        sCtx.textAlign = "left";
+        sCtx.font = "400 22px 'VCR OSD Mono RUS', monospace";
+        sCtx.fillText(screenState.heroName || "PRIVATE TAPE", 40, 77);
+
+        const smpteCols = ["#d9d6cc", "#d9c24b", "#4bc8c8", "#4bc264", "#c452b4", "#cf463a", "#3b5fc4"];
+        const sw = (w - 56) / 7;
+        smpteCols.forEach((col, i) => {
+          sCtx.fillStyle = col;
+          sCtx.fillRect(28 + i * sw, 92, sw + 1, 5);
+        });
+
+        sCtx.fillStyle = "rgba(8, 16, 13, 0.84)";
+        sCtx.fillRect(28, 136, w - 56, 164);
+        sCtx.strokeStyle = "rgba(239, 227, 200, 0.45)";
+        sCtx.lineWidth = 2;
+        sCtx.strokeRect(28, 136, w - 56, 164);
+
+        sCtx.fillStyle = "#e8b064";
+        sCtx.textAlign = "center";
+        sCtx.font = "400 18px 'VCR OSD Mono RUS', monospace";
+        sCtx.fillText(screenState.subtitle || "ACCESS CODE REQUIRED", w / 2, 194);
+
+        sCtx.fillStyle = "#7be3d6";
+        sCtx.font = "400 24px 'VCR OSD Mono RUS', monospace";
+        sCtx.fillText("[ ** . ** . **** ]", w / 2, 248);
       } else if (lay === "case") {
         sCtx.fillStyle = "rgba(239, 212, 160, 0.92)";
         sCtx.font = "400 16px 'VCR OSD Mono RUS', monospace";
@@ -998,7 +1234,7 @@ function createStudio(host, command) {
   }
   handsetKey(350, 118, 36, 36, "home");
   handsetKey(449, 599, 56, 30, "work");
-  [362, 420, 479, 538].forEach((x, i) => handsetKey(x, 734, 23, 23, ["info", "work", "work", "contact"][i]));
+  [362, 420, 479, 538].forEach((x, i) => handsetKey(x, 734, 23, 23, ["info", "work", "contact", "us"][i]));
   const remoteShadow = makeShadow(scene, 3.35, 0.25, 2.3, 3.9);
 
   // === HIGH-DETAIL 3D VHS CASSETTE ===
@@ -1612,7 +1848,7 @@ function createStudio(host, command) {
     if (!visible || document.hidden) return;
 
     const isAnimating = Boolean(
-      introAnim || cameraMove || flight || shelfDropAnim || shelfSweepAnim || held3D || hoveredCassette
+      introAnim || cameraMove || flight || shelfDropAnim || shelfSweepAnim || held3D || hoveredCassette || hoveredSecretBook || secretBookPull > 0.005
     );
     const minFrameMs = isAnimating ? 16 : 45; // 60fps during motion, ~22fps idle!
     if (!needsRender && !isAnimating && screenState.mode === "off" && now - lastRenderTime < 120) {
@@ -1765,6 +2001,19 @@ function createStudio(host, command) {
       held3D.rotateX(heldCurPitch);
     }
 
+    if (secretBookGroup && secretBookBasePos) {
+      const targetPull = hoveredSecretBook && currentMode === "home" ? 1 : 0;
+      secretBookPull += (targetPull - secretBookPull) * 0.16;
+      if (secretBookPull < 0.002 && targetPull === 0) secretBookPull = 0;
+      const pullDirX = Math.sin(secretBookGroup.rotation.y);
+      const pullDirZ = Math.cos(secretBookGroup.rotation.y);
+      secretBookGroup.position.x = secretBookBasePos.x + pullDirX * secretBookPull * 0.34;
+      secretBookGroup.position.z = secretBookBasePos.z + pullDirZ * secretBookPull * 0.34;
+      if (secretBookGroup.userData.spineMat) {
+        secretBookGroup.userData.spineMat.emissiveIntensity = secretBookPull * 0.65;
+      }
+    }
+
     camera.updateMatrixWorld();
     alignBeam();
 
@@ -1846,6 +2095,30 @@ function createStudio(host, command) {
       hoveredCassette = null;
       host.style.cursor = "default";
     }
+
+    if (currentMode === "home" && !cameraMove && !flight && !held3D && secretBookTargets.length) {
+      ray.setFromCamera(new T.Vector2(nx, ny), camera);
+      const bookHit = ray.intersectObjects(secretBookTargets, false)[0];
+      const isOverBook = Boolean(bookHit);
+      if (isOverBook !== hoveredSecretBook) {
+        hoveredSecretBook = isOverBook;
+        host.style.cursor = isOverBook ? "pointer" : "default";
+        if (isOverBook) {
+          const lang = document.documentElement.lang === "en" ? "en" : "ru";
+          setPreview(
+            lang === "ru" ? "О НАС" : "ABOUT US",
+            lang === "ru" ? "ТРЕБУЕТСЯ КОД ДОСТУПА" : "ACCESS CODE REQUIRED",
+            null,
+            { layout: "us", heroName: lang === "ru" ? "СЕКРЕТНАЯ КАССЕТА" : "PRIVATE TAPE" }
+          );
+        } else {
+          setPreview(null);
+        }
+      }
+    } else if (hoveredSecretBook) {
+      hoveredSecretBook = false;
+      host.style.cursor = "default";
+    }
   });
 
   host.addEventListener("click", (e) => {
@@ -1874,7 +2147,7 @@ function createStudio(host, command) {
       }
     }
 
-    const targets = [...(shelf3D.visible ? cassetteTargets : []), ...actions, ...remote.children];
+    const targets = [...(shelf3D.visible ? cassetteTargets : []), ...secretBookTargets, ...actions, ...remote.children];
     const hit = ray.intersectObjects(targets, false)[0];
     if (hit?.object.userData.pick) hit.object.userData.pick();
     else if (hit?.object.userData.action) command(hit.object.userData.action);

@@ -1286,6 +1286,108 @@ button {
   }
 }
 
+/* === CH-04 // ABOUT US PASSWORD GATE INSIDE CRT === */
+.us-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.us-form {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.us-input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 18px;
+  border: 2px solid rgba(239, 227, 200, 0.58);
+  border-left: 5px solid var(--crt-cyan);
+  background: rgba(6, 14, 11, 0.9);
+  color: #f7ebd2;
+  font-family: var(--font-display);
+  font-size: clamp(16px, 1.7vw, 22px);
+  letter-spacing: 0.14em;
+  outline: none;
+  text-shadow:
+    -1px 0 rgba(255, 65, 45, 0.4),
+    1px 0 rgba(55, 225, 255, 0.4);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.us-input::placeholder {
+  color: rgba(239, 227, 200, 0.35);
+}
+
+.us-input:focus {
+  border-color: var(--amber);
+  box-shadow: 0 0 18px rgba(232, 176, 100, 0.28);
+}
+
+.us-submit {
+  padding: 14px 22px;
+  border: 2px solid #efe3c8;
+  background: #efe3c8;
+  color: #0b1411;
+  font-family: var(--font-display);
+  font-size: clamp(14px, 1.3vw, 18px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.us-submit:hover {
+  background: var(--amber);
+  border-color: var(--amber);
+}
+
+.us-submit:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.us-status {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(12px, 1.05vw, 15px);
+  letter-spacing: 0.08em;
+  color: var(--amber);
+  text-transform: uppercase;
+}
+
+.us-status.ok {
+  color: #46e885;
+  text-shadow: 0 0 12px rgba(70, 232, 133, 0.5);
+}
+
+.us-status.err {
+  color: #ff6e5a;
+  text-shadow: 0 0 12px rgba(255, 110, 90, 0.5);
+}
+
+.us-form.shake {
+  animation: usShake 0.32s linear;
+}
+
+@keyframes usShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+@media (max-width: 760px) {
+  .us-form {
+    flex-direction: column;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
